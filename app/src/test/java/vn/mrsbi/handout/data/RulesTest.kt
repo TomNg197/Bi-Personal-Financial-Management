@@ -96,10 +96,46 @@ class RulesTest {
         d = done(d, centerSession, emptySet())
         val month = YearMonth.of(2026, 11)
         val lines = Rules.monthSummary(d, month).lines
-        assertEquals("Chào phụ huynh bạn An, học phí tháng 11 của con là 1 buổi × 150.000đ = 150.000đ (vắng 0 buổi). Cảm ơn phụ huynh ạ. Cô Chi.", Rules.feeMessage(d, lines.first { it.key == "s:a" }, month))
-        assertEquals("Chào phụ huynh bạn Bình, học phí tháng 11 của con là 0 buổi = 0đ (vắng 1 buổi). Cảm ơn phụ huynh ạ. Cô Chi.", Rules.feeMessage(d, lines.first { it.key == "s:b" }, month))
-        assertEquals("Chào trung tâm, học phí tháng 11 lớp Lớp trung tâm là 1 buổi × 300.000đ = 300.000đ. Cảm ơn ạ. Cô Chi.", Rules.feeMessage(d, lines.first { it.key == "c:c" }, month))
+        val dm = java.time.LocalDate.ofEpochDay(monday).dayOfMonth
+        assertEquals("Chào phụ huynh bạn An, cô gửi học phí tháng 11 của con:\n- Tổng số buổi: 1 ($dm/11)\n- Học phí: 1 buổi × 150.000đ = 150.000đ\nCảm ơn phụ huynh ạ. Cô Chi.", Rules.feeMessage(d, lines.first { it.key == "s:a" }, month))
+        assertEquals("Chào phụ huynh bạn Bình, cô gửi học phí tháng 11 của con:\n- Tổng số buổi: 0\n- Học phí: 0đ\n- Vắng: 1 buổi ($dm/11)\nCảm ơn phụ huynh ạ. Cô Chi.", Rules.feeMessage(d, lines.first { it.key == "s:b" }, month))
+        assertEquals("Chào trung tâm, cô gửi học phí tháng 11 lớp Lớp trung tâm:\n- Tổng số buổi: 1 ($dm/11)\n- Học phí: 1 buổi × 300.000đ = 300.000đ\nCảm ơn ạ. Cô Chi.", Rules.feeMessage(d, lines.first { it.key == "c:c" }, month))
         assertEquals("Đức Anh", Rules.callName("Hoàng Đức Anh")); assertEquals("My", Rules.callName("Hà My"))
+    }
+
+    @Test fun debtCountsUnpaidSessionsAcrossMonths() {
+        var d = base()
+        // personal class meets Mon + Wed: 28/10 (Wed, October), 2/11 (Mon), 4/11 (Wed)
+        val oct28 = LocalDate.of(2026, 10, 28).toEpochDay()
+        val pOct = Rules.occurrencesOn(d.copy(classes = listOf(personal.copy(startDay = oct28))), oct28).first()
+        d = d.copy(classes = listOf(personal.copy(startDay = oct28), center))
+        d = done(d, pOct, setOf("b"))
+        d = done(d, Rules.occurrencesOn(d, monday).first { it.group.id == "p" }, emptySet())
+        d = done(d, Rules.occurrencesOn(d, monday + 2).first { it.group.id == "p" }, emptySet())
+        val an = Rules.debts(d).first { it.student.id == "a" }
+        assertEquals(3, an.count); assertEquals(450_000L, an.amount)
+        assertEquals("Chào phụ huynh bạn Bình, cô gửi học phí của con:\n- Tổng số buổi: 2 (2, 4/11)\n- Học phí: 2 buổi × 150.000đ = 300.000đ\n- Vắng: 1 buổi (28/10)\nCảm ơn phụ huynh ạ. Cô Chi.",
+            Rules.debtMessage(d, "b", monday + 2))
+        assertEquals("Chào phụ huynh bạn An, cô gửi học phí của con:\n- Tổng số buổi: 3 (28/10; 2, 4/11)\n- Học phí: 3 buổi × 150.000đ = 450.000đ\nCảm ơn phụ huynh ạ. Cô Chi.",
+            Rules.debtMessage(d, "a", monday + 2))
+        // paid up to 2/11 → only 4/11 left; the November line is not shown as paid yet
+        d = d.copy(paidThrough = mapOf("a" to Settled(monday, 1L)))
+        assertEquals(1, Rules.debts(d).first { it.student.id == "a" }.count)
+        assertEquals(null, Rules.monthSummary(d, YearMonth.of(2026, 11)).lines.first { it.key == "s:a" }.paidAt)
+        // everything settled → no debt, November line counts as paid
+        d = d.copy(paidThrough = mapOf("a" to Settled(monday + 2, 7L)))
+        assertTrue(Rules.debts(d).none { it.student.id == "a" })
+        assertEquals(7L, Rules.monthSummary(d, YearMonth.of(2026, 11)).lines.first { it.key == "s:a" }.paidAt)
+        // a month marked paid the old way is not owed again
+        d = d.copy(paidThrough = emptyMap(), payments = listOf(Payment("2026-10", "s:a", 5L)))
+        assertEquals(2, Rules.debts(d).first { it.student.id == "a" }.count)
+    }
+
+    @Test fun dayListGroupsSameDay() {
+        val m = YearMonth.of(2026, 11); val d = { n: Int -> m.atDay(n).toEpochDay() }
+        assertEquals("1, 4 (2 buổi), 6/11", Rules.dayList(listOf(d(6), d(4), d(1), d(4)), m))
+        assertEquals("", Rules.dayList(emptyList(), m))
+        assertEquals("25, 27/10; 1/11", Rules.dayList(listOf(d(1), LocalDate.of(2026, 10, 27).toEpochDay(), LocalDate.of(2026, 10, 25).toEpochDay())))
     }
 
     @Test fun nextClassAfterAFreeDay() {

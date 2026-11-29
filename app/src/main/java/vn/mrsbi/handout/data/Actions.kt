@@ -72,3 +72,23 @@ fun Store.setPaid(month: YearMonth, key: String, paid: Boolean) = update { d ->
     val others = d.payments.filterNot { it.month == m && it.key == key }
     d.copy(payments = if (paid) others + Payment(m, key, System.currentTimeMillis()) else others)
 }
+
+/** Close one student's unpaid sessions up to [upto] and keep it as an open request. */
+fun Store.billStudent(studentId: String, upto: Long) = update { d -> d.copy(bills = d.bills + (studentId to Bill(upto, System.currentTimeMillis()))) }
+
+fun Store.unbillStudent(studentId: String) = update { d -> d.copy(bills = d.bills - studentId) }
+
+/** Mark paid every unpaid session of the student up to [upto]; the open request (if any) is cleared. Returns the previous state for undo. */
+fun Store.settleStudent(studentId: String, upto: Long): Pair<Settled?, Bill?> {
+    var before: Pair<Settled?, Bill?> = null to null
+    update { d ->
+        before = d.paidThrough[studentId] to d.bills[studentId]
+        d.copy(paidThrough = d.paidThrough + (studentId to Settled(upto, System.currentTimeMillis())), bills = d.bills - studentId)
+    }
+    return before
+}
+
+fun Store.restoreStudent(studentId: String, before: Pair<Settled?, Bill?>) = update { d ->
+    d.copy(paidThrough = before.first?.let { d.paidThrough + (studentId to it) } ?: (d.paidThrough - studentId),
+        bills = before.second?.let { d.bills + (studentId to it) } ?: (d.bills - studentId))
+}

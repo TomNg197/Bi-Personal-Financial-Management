@@ -53,6 +53,13 @@ import kotlinx.coroutines.delay
 import vn.mrsbi.handout.data.AppData
 import vn.mrsbi.handout.data.Rules
 import vn.mrsbi.handout.data.Store
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ModalBottomSheet
+import vn.mrsbi.handout.data.saveClass
+import vn.mrsbi.handout.data.deleteClass
 import vn.mrsbi.handout.util.Format
 import java.time.LocalDate
 import java.time.LocalTime
@@ -65,6 +72,8 @@ private data class Band(val fromHour: Int, val toHour: Int, val folded: Boolean)
 fun WeekScreen(store: Store, data: AppData, nowOverride: Int? = null) {
     var monday by rememberSaveable { mutableLongStateOf(LocalDate.now().let { it.minusDays(it.dayOfWeek.value - 1L) }.toEpochDay()) }
     var unfolded by remember(monday) { mutableStateOf(emptySet<Int>()) }
+    var clashDay by remember { mutableStateOf<Long?>(null) }
+    var editing by remember { mutableStateOf<vn.mrsbi.handout.data.ClassGroup?>(null) }
     val clock by produceState(LocalTime.now().toSecondOfDay() / 60) { while (true) { delay(60_000); value = LocalTime.now().toSecondOfDay() / 60 } }
     val now = nowOverride ?: clock
     val days = (0..6).map { monday + it }
@@ -141,8 +150,12 @@ fun WeekScreen(store: Store, data: AppData, nowOverride: Int? = null) {
                             val (lane, of) = lanes.getValue(o.key)
                             val w = maxWidth / of
                             Box(Modifier.offset(x = w * lane, y = top).padding(vertical = 1.dp, horizontal = if (of > 1) 1.dp else 0.dp).width(w).height(height).clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = o.key in clashes) { clashDay = d }
                                 .background(Brush.verticalGradient(listOf(color, lerpColor(color, Color.White, .25f)))).padding(5.dp)) {
-                                Column {
+                                // Split blocks: two-letter initials when there is room (≥ 22dp), else just the colour and the badge.
+                                if (w < 44.dp) { if (w >= 22.dp) Text(initials(o.group.name), Modifier.align(Alignment.Center), fontSize = 11.sp, color = Color.White,
+                                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                else Column {
                                     Text(Format.time(o.startMinute), fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
                                     Text(o.group.shortName.ifBlank { o.group.name }, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold, lineHeight = 13.sp,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -183,6 +196,10 @@ fun WeekScreen(store: Store, data: AppData, nowOverride: Int? = null) {
             }
         }
     }
+    clashDay?.let { day ->
+        ClashSheet(Rules.occurrencesOn(data, day).let { l -> val k = Rules.clashing(l); l.filter { it.key in k } }, onEdit = { editing = it; clashDay = null }, onClose = { clashDay = null })
+    }
+    editing?.let { g -> ClassEditor(g, data, isNew = false, onSave = { store.saveClass(it); editing = null }, onDelete = { store.deleteClass(g.id); editing = null }, onClose = { editing = null }) }
 }
 
 /** Side-by-side lanes for overlapping sessions: key → (lane, number of lanes in its overlapping group). */
@@ -199,4 +216,27 @@ private fun lanes(list: List<vn.mrsbi.handout.data.Occurrence>): Map<String, Pai
     }
     flush()
     return result
+}
+
+/** Tapping a clashing block lists the sessions that overlap that day, each with a shortcut to fix its time. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClashSheet(list: List<vn.mrsbi.handout.data.Occurrence>, onEdit: (vn.mrsbi.handout.data.ClassGroup) -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = CardBg) {
+        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Text("Các buổi trùng giờ", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            list.forEach { o ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color(o.group.color)))
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(o.group.name, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(Format.weekday(o.day) + " · " + Format.range(o.startMinute, o.durationMin), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    FilledTonalButton(onClick = { onEdit(o.group) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Sửa giờ", fontWeight = FontWeight.Bold) }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
 }

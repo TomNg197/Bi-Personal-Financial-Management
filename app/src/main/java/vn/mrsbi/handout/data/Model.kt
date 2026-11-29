@@ -82,6 +82,14 @@ data class SessionRecord(
 @Serializable
 data class Payment(val month: String, val key: String, val paidAt: Long)
 
+/** A student's fees collected up to (and including) [upto] (epoch day), at [at] (millis). */
+@Serializable
+data class Settled(val upto: Long, val at: Long)
+
+/** A fee request sent for one student: every unpaid session up to [upto] (epoch day), closed at [closedAt] (millis). */
+@Serializable
+data class Bill(val upto: Long, val closedAt: Long)
+
 @Serializable
 data class AppData(
     val version: Int = 1,
@@ -93,5 +101,9 @@ data class AppData(
     val closedMonths: Map<String, Long> = emptyMap(),
     /** Fee messages the teacher opened to send: "yyyy-MM|<fee line key>" → time. */
     val sentNotices: Map<String, Long> = emptyMap(),
+    /** Per student, fees counted by unpaid sessions (not by month): studentId → paid up to. */
+    val paidThrough: Map<String, Settled> = emptyMap(),
+    /** Per student, the open fee request: studentId → bill. */
+    val bills: Map<String, Bill> = emptyMap(),
     val modifiedAt: Long = 0,
 )

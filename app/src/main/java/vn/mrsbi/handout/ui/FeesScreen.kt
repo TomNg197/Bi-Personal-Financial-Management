@@ -100,6 +100,7 @@ fun FeesScreen(store: Store, data: AppData) {
     var detail by remember { mutableStateOf<FeeLine?>(null) }
     var share by remember { mutableStateOf(false) }
     var confirmClose by remember { mutableStateOf(false) }
+    var debtMode by rememberSaveable { mutableStateOf(true) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -122,6 +123,11 @@ fun FeesScreen(store: Store, data: AppData) {
     val sessionsTaught = data.sessions.count { it.done && Rules.inMonth(it.day, month) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilterChip(selected = debtMode, onClick = { debtMode = true }, label = { Text("Còn nợ", fontWeight = FontWeight.Bold, fontSize = 15.sp) })
+                androidx.compose.material3.FilterChip(selected = !debtMode, onClick = { debtMode = false }, label = { Text("Theo tháng", fontWeight = FontWeight.Bold, fontSize = 15.sp) })
+            }
+            if (debtMode) { DebtView(store, data, snackbar); return@Column }
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { monthText = month.minusMonths(1).toString() }, Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Tháng trước") }
                 Text(Format.month(month), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1)
