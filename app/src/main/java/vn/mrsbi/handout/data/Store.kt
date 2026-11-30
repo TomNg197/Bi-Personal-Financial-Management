@@ -52,6 +52,14 @@ class Store(private val context: Context) {
     var signature: String
         get() = prefs.getString("signature", "Cô Chi") ?: "Cô Chi"
         set(value) { prefs.edit().putString("signature", value).apply() }
+    /** Bank line pasted at the end of fee notices to parents. */
+    var bankInfo: String
+        get() = prefs.getString("bankInfo", Rules.DEFAULT_BANK) ?: Rules.DEFAULT_BANK
+        set(value) { prefs.edit().putString("bankInfo", value).apply() }
+    /** Christmas look (snow, lights, confetti). */
+    var noel: Boolean
+        get() = prefs.getBoolean("noel", true)
+        set(value) { prefs.edit().putBoolean("noel", value).apply() }
     var closeAskedDay: Long
         get() = prefs.getLong("closeAskedDay", 0)
         set(value) { prefs.edit().putLong("closeAskedDay", value).apply() }

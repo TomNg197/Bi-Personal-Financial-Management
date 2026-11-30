@@ -164,37 +164,53 @@ object Rules {
         if (present.isEmpty() && bill == null) null else Debt(s, present, absent, present.sumOf { it.charges[s.id] ?: 0 }, bill)
     }
 
-    /** Message for one student's open request: every unpaid session up to the request's day, with dates by month. */
-    fun debtMessage(data: AppData, studentId: String, upto: Long, signature: String = "Cô Chi"): String {
-        val student = data.students.first { it.id == studentId }
-        val (present, absent) = owed(data, studentId, upto)
-        val prices = present.map { it.charges[studentId] ?: 0 }
-        val total = prices.sum()
-        val money = { v: Long -> "%,d".format(v).replace(',', '.') + "đ" }
-        val count = "Tổng số buổi: ${present.size}" + (if (present.isNotEmpty()) " (${dayList(present.map { it.day })})" else "")
-        val fee = if (prices.isNotEmpty() && prices.distinct().size == 1) "Học phí: ${present.size} buổi × ${money(prices.first())} = ${money(total)}" else "Học phí: ${money(total)}"
-        val off = if (absent.isNotEmpty()) "\n- Vắng: ${absent.size} buổi (${dayList(absent.map { it.day })})" else ""
-        val sign = signature.trim().let { if (it.isEmpty()) "" else " $it." }
-        return "Chào phụ huynh bạn ${callName(student.name)}, cô gửi học phí của con:\n- $count\n- $fee$off\nCảm ơn phụ huynh ạ.$sign"
+    const val DEFAULT_BANK = "Ngân hàng Cake - Stk :0769156160- Nguyễn Linh Chi "
+
+    /** "1980k" (or "1.950.500đ" when not a whole thousand). */
+    fun kMoney(v: Long): String = if (v % 1000L == 0L) "${v / 1000}k" else "%,d".format(v).replace(',', '.') + "đ"
+
+    /** Months the sessions fall in, oldest first: "7+8" (or "11" for one month). */
+    fun monthsLabel(days: List<Long>, fallback: YearMonth): String {
+        val ms = days.map { YearMonth.from(java.time.LocalDate.ofEpochDay(it)) }.distinct().sorted()
+        return (if (ms.isEmpty()) listOf(fallback) else ms).joinToString("+") { it.monthValue.toString() }
     }
 
-    /** Text the teacher sends to a parent (or a centre): number of sessions with their dates, the price and the total. */
-    fun feeMessage(data: AppData, line: FeeLine, month: YearMonth, signature: String = "Cô Chi"): String {
+    /** Fee notice to a parent, in the wording the teacher uses (bank line editable in Settings). */
+    fun parentMessage(name: String, sessions: Int, months: String, total: Long, bank: String = DEFAULT_BANK): String =
+        "Dạ cháu chào cô/chú ạ.\n" +
+            "Cháu xin phép gửi thông báo học phí tổng kết hết tháng $months\n" +
+            "Tổng số buổi của $name : ${sessions}b\n" +
+            "Tổng học phí: ${kMoney(total)}\n" +
+            "Cháu nhờ cô/chú xem qua giúp cháu xem có nhầm lẫn hay sai sót gì không ạ. Cháu xin phép gửi thông tin tài khoản dưới đây:\n" +
+            "[${bank.trim().ifEmpty { DEFAULT_BANK.trim() }}]. Cháu cảm ơn cô , chú nhiều ạ"
+
+    /** Message for one student's open request: every unpaid session up to the request's day. */
+    fun debtMessage(data: AppData, studentId: String, upto: Long, bank: String = DEFAULT_BANK): String {
+        val student = data.students.first { it.id == studentId }
+        val (present, _) = owed(data, studentId, upto)
+        val total = present.sumOf { it.charges[studentId] ?: 0 }
+        val fallback = YearMonth.from(java.time.LocalDate.ofEpochDay(upto))
+        return parentMessage(callName(student.name), present.size, monthsLabel(present.map { it.day }, fallback), total, bank)
+    }
+
+    /** Month notice: to a parent (same wording as above) or to a centre (sessions with dates and total). */
+    fun feeMessage(data: AppData, line: FeeLine, month: YearMonth, signature: String = "Cô Chi", bank: String = DEFAULT_BANK): String {
+        if (line.key.startsWith("s:")) return parentMessage(callName(line.title), line.present, month.monthValue.toString(), line.amount, bank)
         val m = month.monthValue
         val records = data.sessions.filter { it.done && inMonth(it.day, month) }
-        val prices = if (line.key.startsWith("s:")) records.mapNotNull { it.charges[line.key.removePrefix("s:")] }
-            else records.filter { it.classId == line.key.removePrefix("c:") }.map { earned(it) }
+        val prices = records.filter { it.classId == line.key.removePrefix("c:") }.map { earned(it) }
         val money = { v: Long -> "%,d".format(v).replace(',', '.') + "đ" }
-        val (present, absent) = lineDays(data, line, month)
+        val (present, _) = lineDays(data, line, month)
         val count = "Tổng số buổi: ${line.present}" + (if (present.isNotEmpty()) " (${dayList(present, month)})" else "")
         val fee = if (prices.isNotEmpty() && prices.distinct().size == 1) "Học phí: ${line.present} buổi × ${money(prices.first())} = ${money(line.amount)}"
             else "Học phí: ${money(line.amount)}"
         val sign = signature.trim().let { if (it.isEmpty()) "" else " $it." }
-        return if (line.key.startsWith("s:")) {
-            val off = if (line.absent > 0) "\n- Vắng: ${line.absent} buổi" + (if (absent.isNotEmpty()) " (${dayList(absent, month)})" else "") else ""
-            "Chào phụ huynh bạn ${callName(line.title)}, cô gửi học phí tháng $m của con:\n- $count\n- $fee$off\nCảm ơn phụ huynh ạ.$sign"
-        } else "Chào trung tâm, cô gửi học phí tháng $m lớp ${line.title}:\n- $count\n- $fee\nCảm ơn ạ.$sign"
+        return "Chào trung tâm, cô gửi học phí tháng $m lớp ${line.title}:\n- $count\n- $fee\nCảm ơn ạ.$sign"
     }
+
+    /** Taught sessions of one class in a month, oldest first. */
+    fun classSessions(data: AppData, classId: String, month: YearMonth): List<SessionRecord> =
+        data.sessions.filter { it.done && it.classId == classId && inMonth(it.day, month) }.sortedWith(compareBy({ it.day }, { it.startMinute }))
 
     /** Every taught session of one student in a month: day, class, present?, amount. */
     fun studentSessions(data: AppData, studentId: String, month: YearMonth): List<Triple<SessionRecord, ClassGroup, Boolean>> {

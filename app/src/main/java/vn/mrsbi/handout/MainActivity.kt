@@ -26,6 +26,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         store = Store(applicationContext)
+        vn.mrsbi.handout.ui.Noel.enabled = store.noel
         unlocked.value = !store.lockEnabled || !canAuthenticate()
         setContent {
             MrsBiTheme {

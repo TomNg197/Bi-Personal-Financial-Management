@@ -21,8 +21,8 @@ android {
         applicationId = "vn.mrsbi.handout"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.4.3"
+        versionCode = 10
+        versionName = "0.5.0"
     }
 
     signingConfigs {

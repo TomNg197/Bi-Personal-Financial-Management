@@ -1,5 +1,9 @@
 package vn.mrsbi.handout.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -60,7 +64,9 @@ fun App(store: Store) {
     if (askClose && askMonth != null) CloseMonthDialog(askMonth,
         onConfirm = { store.closeMonth(askMonth); store.closeAskedDay = today.toEpochDay(); askClose = false; tab = 2 },
         onDismiss = { store.closeAskedDay = today.toEpochDay(); askClose = false })
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
+        topBar = { if (Noel.enabled) NoelLights(Modifier.windowInsetsPadding(WindowInsets.statusBars)) },
         bottomBar = {
             NavigationBar(containerColor = CardBg, tonalElevation = 0.dp) {
                 tabs.forEachIndexed { i, t ->
@@ -80,6 +86,8 @@ fun App(store: Store) {
                 else -> SettingsScreen(store, data)
             }
         }
+    }
+    if (Noel.enabled) { NoelSnow(); NoelConfetti() }
     }
     UpdatePrompt()
 }

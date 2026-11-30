@@ -110,6 +110,7 @@ fun FeesScreen(store: Store, data: AppData) {
     }
     fun markPaid(line: FeeLine, paid: Boolean) {
         store.setPaid(month, line.key, paid)
+        if (paid) Noel.celebrate()
         scope.launch {
             val job = launch {
                 val r = snackbar.showSnackbar((if (paid) "Đã thu " else "Bỏ đánh dấu ") + line.title, actionLabel = "Hoàn tác", duration = SnackbarDuration.Indefinite)
@@ -145,7 +146,7 @@ fun FeesScreen(store: Store, data: AppData) {
                     if (students.isNotEmpty()) item("hs") { Section("THEO HỌC SINH · ${students.size}") }
                     items(students, key = { it.key }) { line -> RunningRow(line, onOpen = { detail = line }, onPrepaid = { markPaid(line, it) }) }
                     if (centers.isNotEmpty()) item("ttc") { Section("LỚP TRUNG TÂM · ${centers.size}") }
-                    items(centers, key = { it.key }) { line -> RunningRow(line, onOpen = null, onPrepaid = { markPaid(line, it) }) }
+                    items(centers, key = { it.key }) { line -> RunningRow(line, onOpen = { detail = line }, onPrepaid = { markPaid(line, it) }) }
                 } else {
                     val unpaid = summary.lines.filter { it.paidAt == null }
                     val paid = summary.lines.filter { it.paidAt != null }
@@ -160,11 +161,11 @@ fun FeesScreen(store: Store, data: AppData) {
                     }
                     if (unpaid.isNotEmpty()) item("u") { Section("CHƯA THU · ${unpaid.size}") }
                     items(unpaid.sortedWith(compareBy(Format.byGivenName) { it.title }), key = { it.key }) { line ->
-                        CollectRow(line, onOpen = { if (line.key.startsWith("s:")) detail = line }, onPaid = { markPaid(line, true) })
+                        CollectRow(line, onOpen = { detail = line }, onPaid = { markPaid(line, true) })
                     }
                     if (paid.isNotEmpty()) item("p") { Section("ĐÃ THU · ${paid.size}") }
                     items(paid.sortedWith(compareBy(Format.byGivenName) { it.title }), key = { it.key }) { line ->
-                        PaidRow(line, onOpen = { if (line.key.startsWith("s:")) detail = line }, onUnpay = { markPaid(line, false) })
+                        PaidRow(line, onOpen = { detail = line }, onUnpay = { markPaid(line, false) })
                     }
                 }
                 item("end") { Spacer(Modifier.height(72.dp)) }
@@ -173,8 +174,31 @@ fun FeesScreen(store: Store, data: AppData) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     if (confirmClose) CloseMonthDialog(month, onConfirm = { store.closeMonth(month); confirmClose = false }, onDismiss = { confirmClose = false })
-    if (share) ShareSheet(data, summary.lines.filter { it.paidAt == null }, month, store.signature, onSent = { store.markNoticeSent(month, it) }, onClose = { share = false })
-    detail?.let { line ->
+    if (share) ShareSheet(data, summary.lines.filter { it.paidAt == null }, month, store.signature, store.bankInfo, onSent = { store.markNoticeSent(month, it) }, onClose = { share = false })
+    detail?.takeIf { it.key.startsWith("c:") }?.let { line ->
+        val sessions = Rules.classSessions(data, line.key.removePrefix("c:"), month)
+        AlertDialog(
+            onDismissRequest = { detail = null },
+            confirmButton = { TextButton(onClick = { detail = null }) { Text("Đóng") } },
+            title = { Text(line.title + " · " + sessions.size + " buổi") },
+            text = {
+                LazyColumn {
+                    items(sessions) { record ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text(Format.weekdayShort(java.time.LocalDate.ofEpochDay(record.day).dayOfWeek.value) + " " + Format.shortDay(record.day) + " · " +
+                                "%02d:%02d".format(record.startMinute / 60, record.startMinute % 60), Modifier.weight(1f))
+                            Text(Format.money(Rules.earned(record)), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    item { Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        Text("Tổng", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text(Format.money(sessions.sumOf { Rules.earned(it) }), fontWeight = FontWeight.Bold, color = Accent)
+                    } }
+                }
+            },
+        )
+    }
+    detail?.takeIf { it.key.startsWith("s:") }?.let { line ->
         val sessions = Rules.studentSessions(data, line.key.removePrefix("s:"), month)
         AlertDialog(
             onDismissRequest = { detail = null },
@@ -219,7 +243,7 @@ private fun Empty() {
 private fun EstimateCard(total: Long, month: YearMonth, taught: Int) {
     val today = LocalDate.now()
     val current = YearMonth.from(today) == month
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF6A48F5), Color(0xFFA08BFF)))).padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(Noel.heroAlt(listOf(Color(0xFF6A48F5), Color(0xFFA08BFF))))).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (current) "Tạm tính đến hôm nay" else "Tạm tính · chưa chốt", Modifier.weight(1f), color = Color.White.copy(alpha = .92f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text("$taught buổi đã dạy", color = Color.White.copy(alpha = .92f), fontSize = 15.sp)
@@ -248,7 +272,7 @@ private fun CloseNote(month: YearMonth, onClose: () -> Unit) {
 @Composable
 private fun DueCard(unpaid: Long, paid: Long, total: Long, closedAt: Long, onReopen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFFE2568A), Color(0xFFF59AB8)))).padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(Noel.hero(listOf(Color(0xFFE2568A), Color(0xFFF59AB8))))).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Còn phải thu · đã chốt ngày " + Format.shortDay(java.time.Instant.ofEpochMilli(closedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()),
                 Modifier.weight(1f), color = Color.White.copy(alpha = .95f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -290,6 +314,7 @@ private fun RunningRow(line: FeeLine, onOpen: (() -> Unit)?, onPrepaid: (Boolean
         Column(Modifier.weight(1f)) {
             Text(line.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle(line, if (line.paidAt == null) " đến nay" else ""), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onOpen != null) Text("Xem các buổi ›", fontSize = 13.sp, color = Accent, fontWeight = FontWeight.SemiBold)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(Format.money(line.amount), fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -314,6 +339,7 @@ private fun CollectRow(line: FeeLine, onOpen: () -> Unit, onPaid: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(line.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle(line, ""), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Xem các buổi ›", fontSize = 13.sp, color = Accent, fontWeight = FontWeight.SemiBold)
         }
         Text(Format.money(line.amount), Modifier.padding(horizontal = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold)
         FilledTonalButton(onClick = onPaid, modifier = Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.filledTonalButtonColors(
@@ -328,6 +354,7 @@ private fun PaidRow(line: FeeLine, onOpen: () -> Unit, onUnpay: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(line.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f))
             Text(subtitle(line, ""), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Xem các buổi ›", fontSize = 13.sp, color = Accent, fontWeight = FontWeight.SemiBold)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(Format.money(line.amount), fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -346,7 +373,7 @@ private fun PaidRow(line: FeeLine, onOpen: () -> Unit, onUnpay: () -> Unit) {
 /** One prepared message per unpaid line; the teacher picks Zalo, SMS or copy. The app never sends anything itself. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShareSheet(data: AppData, lines: List<FeeLine>, month: YearMonth, signature: String, onSent: (String) -> Unit, onClose: () -> Unit) {
+private fun ShareSheet(data: AppData, lines: List<FeeLine>, month: YearMonth, signature: String, bank: String, onSent: (String) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onClose, containerColor = CardBg) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
@@ -355,7 +382,7 @@ private fun ShareSheet(data: AppData, lines: List<FeeLine>, month: YearMonth, si
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.heightIn(max = 480.dp)) {
                 items(lines.sortedWith(compareBy(Format.byGivenName) { it.title }), key = { it.key }) { line ->
-                    val text = Rules.feeMessage(data, line, month, signature)
+                    val text = Rules.feeMessage(data, line, month, signature, bank)
                     val sentAt = data.sentNotices[Rules.monthKey(month) + "|" + line.key]
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

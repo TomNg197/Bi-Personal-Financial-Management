@@ -110,8 +110,15 @@ fun SettingsScreen(store: Store, data: AppData) {
         }, modifier = Modifier.fillMaxWidth()) { Text(if (sheetReady) "Dán lại cấu hình Google Sheet" else "Dán cấu hình Google Sheet") }
         if (sheetReady) OutlinedButton(onClick = { store.syncSheet(force = true) }, modifier = Modifier.fillMaxWidth()) { Text("Cập nhật Google Sheet ngay") }
         HorizontalDivider()
+        var bank by remember { mutableStateOf(store.bankInfo) }
+        OutlinedTextField(bank, { bank = it; store.bankInfo = it }, label = { Text("Tài khoản ngân hàng trong tin nhắn học phí") }, modifier = Modifier.fillMaxWidth())
+        var noel by remember { mutableStateOf(store.noel) }
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Giao diện Noel 🎄 (tuyết, đèn, pháo giấy)", Modifier.weight(1f))
+            Switch(noel, { noel = it; store.noel = it; Noel.enabled = it })
+        }
         var sign by remember { mutableStateOf(store.signature) }
-        OutlinedTextField(sign, { sign = it; store.signature = it }, label = { Text("Ký tên cuối tin nhắn học phí") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(sign, { sign = it; store.signature = it }, label = { Text("Ký tên cuối tin nhắn gửi trung tâm") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         HorizontalDivider()
         Text("Dữ liệu: ${data.students.count { !it.archived }} học sinh · ${data.classes.count { !it.archived }} lớp · ${data.sessions.count { it.done }} buổi đã dạy",
             style = MaterialTheme.typography.bodyMedium)

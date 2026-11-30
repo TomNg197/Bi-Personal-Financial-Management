@@ -97,8 +97,8 @@ class RulesTest {
         val month = YearMonth.of(2026, 11)
         val lines = Rules.monthSummary(d, month).lines
         val dm = java.time.LocalDate.ofEpochDay(monday).dayOfMonth
-        assertEquals("Chào phụ huynh bạn An, cô gửi học phí tháng 11 của con:\n- Tổng số buổi: 1 ($dm/11)\n- Học phí: 1 buổi × 150.000đ = 150.000đ\nCảm ơn phụ huynh ạ. Cô Chi.", Rules.feeMessage(d, lines.first { it.key == "s:a" }, month))
-        assertEquals("Chào phụ huynh bạn Bình, cô gửi học phí tháng 11 của con:\n- Tổng số buổi: 0\n- Học phí: 0đ\n- Vắng: 1 buổi ($dm/11)\nCảm ơn phụ huynh ạ. Cô Chi.", Rules.feeMessage(d, lines.first { it.key == "s:b" }, month))
+        assertEquals("Dạ cháu chào cô/chú ạ.\nCháu xin phép gửi thông báo học phí tổng kết hết tháng 11\nTổng số buổi của An : 1b\nTổng học phí: 150k\nCháu nhờ cô/chú xem qua giúp cháu xem có nhầm lẫn hay sai sót gì không ạ. Cháu xin phép gửi thông tin tài khoản dưới đây:\n[Ngân hàng Cake - Stk :0769156160- Nguyễn Linh Chi]. Cháu cảm ơn cô , chú nhiều ạ", Rules.feeMessage(d, lines.first { it.key == "s:a" }, month))
+        assertEquals("Dạ cháu chào cô/chú ạ.\nCháu xin phép gửi thông báo học phí tổng kết hết tháng 11\nTổng số buổi của Bình : 0b\nTổng học phí: 0k\nCháu nhờ cô/chú xem qua giúp cháu xem có nhầm lẫn hay sai sót gì không ạ. Cháu xin phép gửi thông tin tài khoản dưới đây:\n[Ngân hàng Cake - Stk :0769156160- Nguyễn Linh Chi]. Cháu cảm ơn cô , chú nhiều ạ", Rules.feeMessage(d, lines.first { it.key == "s:b" }, month))
         assertEquals("Chào trung tâm, cô gửi học phí tháng 11 lớp Lớp trung tâm:\n- Tổng số buổi: 1 ($dm/11)\n- Học phí: 1 buổi × 300.000đ = 300.000đ\nCảm ơn ạ. Cô Chi.", Rules.feeMessage(d, lines.first { it.key == "c:c" }, month))
         assertEquals("Đức Anh", Rules.callName("Hoàng Đức Anh")); assertEquals("My", Rules.callName("Hà My"))
     }
@@ -114,9 +114,9 @@ class RulesTest {
         d = done(d, Rules.occurrencesOn(d, monday + 2).first { it.group.id == "p" }, emptySet())
         val an = Rules.debts(d).first { it.student.id == "a" }
         assertEquals(3, an.count); assertEquals(450_000L, an.amount)
-        assertEquals("Chào phụ huynh bạn Bình, cô gửi học phí của con:\n- Tổng số buổi: 2 (2, 4/11)\n- Học phí: 2 buổi × 150.000đ = 300.000đ\n- Vắng: 1 buổi (28/10)\nCảm ơn phụ huynh ạ. Cô Chi.",
+        assertEquals("Dạ cháu chào cô/chú ạ.\nCháu xin phép gửi thông báo học phí tổng kết hết tháng 11\nTổng số buổi của Bình : 2b\nTổng học phí: 300k\nCháu nhờ cô/chú xem qua giúp cháu xem có nhầm lẫn hay sai sót gì không ạ. Cháu xin phép gửi thông tin tài khoản dưới đây:\n[Ngân hàng Cake - Stk :0769156160- Nguyễn Linh Chi]. Cháu cảm ơn cô , chú nhiều ạ",
             Rules.debtMessage(d, "b", monday + 2))
-        assertEquals("Chào phụ huynh bạn An, cô gửi học phí của con:\n- Tổng số buổi: 3 (28/10; 2, 4/11)\n- Học phí: 3 buổi × 150.000đ = 450.000đ\nCảm ơn phụ huynh ạ. Cô Chi.",
+        assertEquals("Dạ cháu chào cô/chú ạ.\nCháu xin phép gửi thông báo học phí tổng kết hết tháng 10+11\nTổng số buổi của An : 3b\nTổng học phí: 450k\nCháu nhờ cô/chú xem qua giúp cháu xem có nhầm lẫn hay sai sót gì không ạ. Cháu xin phép gửi thông tin tài khoản dưới đây:\n[Ngân hàng Cake - Stk :0769156160- Nguyễn Linh Chi]. Cháu cảm ơn cô , chú nhiều ạ",
             Rules.debtMessage(d, "a", monday + 2))
         // paid up to 2/11 → only 4/11 left; the November line is not shown as paid yet
         d = d.copy(paidThrough = mapOf("a" to Settled(monday, 1L)))
@@ -129,6 +129,13 @@ class RulesTest {
         // a month marked paid the old way is not owed again
         d = d.copy(paidThrough = emptyMap(), payments = listOf(Payment("2026-10", "s:a", 5L)))
         assertEquals(2, Rules.debts(d).first { it.student.id == "a" }.count)
+    }
+
+    @Test fun kMoneyAndMonths() {
+        assertEquals("1980k", Rules.kMoney(1_980_000)); assertEquals("1.950.500đ", Rules.kMoney(1_950_500))
+        val d = { m: Int, day: Int -> LocalDate.of(2026, m, day).toEpochDay() }
+        assertEquals("7+8", Rules.monthsLabel(listOf(d(8, 2), d(7, 30), d(8, 9)), YearMonth.of(2026, 8)))
+        assertEquals("11", Rules.monthsLabel(emptyList(), YearMonth.of(2026, 11)))
     }
 
     @Test fun dayListGroupsSameDay() {

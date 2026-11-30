@@ -79,6 +79,7 @@ fun DebtView(store: Store, data: AppData, snackbar: SnackbarHostState) {
     fun settle(d: Debt) {
         val upto = d.bill?.upto ?: (d.present.maxOfOrNull { it.day } ?: return)
         val before = store.settleStudent(d.student.id, upto)
+        Noel.celebrate()
         scope.launch {
             val job = launch {
                 val r = snackbar.showSnackbar("Đã thu " + d.student.name, actionLabel = "Hoàn tác", duration = SnackbarDuration.Indefinite)
@@ -106,7 +107,7 @@ fun DebtView(store: Store, data: AppData, snackbar: SnackbarHostState) {
         if (bill == null) message = null
         else {
             val key = "debt|" + id + "|" + bill.closedAt
-            DebtMessageDialog(Rules.debtMessage(data, id, bill.upto, store.signature), name, data.sentNotices[key],
+            DebtMessageDialog(Rules.debtMessage(data, id, bill.upto, store.bankInfo), name, data.sentNotices[key],
                 onSent = { store.update { d -> d.copy(sentNotices = d.sentNotices + (key to System.currentTimeMillis())) } }, onClose = { message = null })
         }
     }
@@ -133,7 +134,7 @@ fun DebtView(store: Store, data: AppData, snackbar: SnackbarHostState) {
 
 @Composable
 private fun DebtTotal(debts: List<Debt>) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFFE2568A), Color(0xFFF59AB8)))).padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(Noel.hero(listOf(Color(0xFFE2568A), Color(0xFFF59AB8))))).padding(20.dp)) {
         Text("Còn nợ · tính theo buổi chưa thu", color = Color.White.copy(alpha = .95f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(Format.money(debts.sumOf { it.amount }), color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
         Text(debts.count { it.amount > 0 }.toString() + " bạn · " + debts.sumOf { it.count } + " buổi", color = Color.White.copy(alpha = .95f), fontSize = 15.sp)

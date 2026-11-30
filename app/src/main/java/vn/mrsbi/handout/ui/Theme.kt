@@ -63,7 +63,12 @@ fun MrsBiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () ->
         surfaceContainerHighest = Color(0xFF332F43), surfaceContainerLowest = Color(0xFF221F30),
     )
     MaterialTheme(
-        colorScheme = if (dark) night else light,
+        colorScheme = if (!Noel.enabled) (if (dark) night else light)
+            else if (dark) night.copy(primary = Color(0xFFFF8A80), onPrimary = Color(0xFF4A0A0A), primaryContainer = Color(0xFF5C1A1A), onPrimaryContainer = Color(0xFFFFDAD6),
+                secondary = Color(0xFF81C995), secondaryContainer = Color(0xFF1E4D2B))
+            else light.copy(primary = Noel.Red, primaryContainer = Color(0xFFFFE1DE), onPrimaryContainer = Color(0xFF5A0B0B),
+                secondary = Noel.Green, secondaryContainer = Color(0xFFDDF1E1), onSecondaryContainer = Color(0xFF0B3B1A),
+                background = Color(0xFFFFF8F5), surface = Color(0xFFFFF8F5)),
         // Body text never below 14sp (bodySmall is 12sp in Material by default).
         typography = Typography().let { t -> t.copy(bodySmall = t.bodySmall.copy(fontSize = 14.sp, lineHeight = 20.sp)) },
         content = content,
@@ -77,6 +82,7 @@ fun LockScreen(onUnlock: () -> Unit) {
             Icon(Icons.Default.Fingerprint, null, tint = Accent, modifier = Modifier.height(72.dp))
             Spacer(Modifier.height(16.dp))
             Text("Just Bi", style = MaterialTheme.typography.headlineSmall)
+            if (Noel.enabled) Text("🎄 Giáng sinh an lành 🎅", color = Noel.Red)
             Spacer(Modifier.height(8.dp))
             Text("Dữ liệu học phí được khoá bằng vân tay / khuôn mặt của máy.", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(24.dp))
